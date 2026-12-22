@@ -12,5 +12,7 @@ soundfile==0.14.0
 numpy==2.4.6
 scipy==1.17.1
 num2words==0.5.14
+onnxruntime==1.31.1  # Arabic voice and diacritizer
+tqdm==4.70.1  # imported by the vendored diacritizer
 sentencepiece==0.2.2  # tokenizers for Marian (opus-mt) and mT5
 anthropic==2.4.0  # hosted script-writing LLM

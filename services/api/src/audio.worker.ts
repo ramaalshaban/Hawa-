@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { INFERENCE_URL, SEGMENT_QUEUE, TOPICS } from './config';
+import { INFERENCE_URL, SEGMENT_QUEUE, TOPICS, TTS_TIMEOUT_MS } from './config';
 import { ScriptReady, SegmentReady } from './contracts';
 import { fetchJson } from './http.util';
 import { KafkaService } from './kafka.service';
@@ -16,8 +16,10 @@ export class AudioWorker implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.kafka.subscribe<ScriptReady>(TOPICS.scriptsReady, 'audio-worker', (s) =>
-      this.handle(s),
+    await this.kafka.subscribe<ScriptReady>(
+      TOPICS.scriptsReady,
+      'audio-worker',
+      (s) => this.handle(s),
     );
   }
 
@@ -28,15 +30,19 @@ export class AudioWorker implements OnModuleInit {
       return;
     }
     try {
-      const out = await fetchJson<{ path: string; durationS: number }>(`${INFERENCE_URL}/tts`, {
-        method: 'POST',
-        body: { id: script.id, text: script.text, voice: script.host },
-      });
+      const out = await fetchJson<{ path: string; durationS: number }>(
+        `${INFERENCE_URL}/tts`,
+        {
+          method: 'POST',
+          body: { id: script.id, lines: script.lines },
+          timeoutMs: TTS_TIMEOUT_MS,
+        },
+      );
       const ready: SegmentReady = {
         id: script.id,
         path: out.path,
         durationS: out.durationS,
-        host: script.host,
+        hosts: [...new Set(script.lines.map((l) => l.host))],
       };
       await this.redis.client.lpush(SEGMENT_QUEUE, JSON.stringify(ready)); // newest at index 0
       this.log.log(`audio written ${script.id} (${out.durationS.toFixed(1)}s)`);

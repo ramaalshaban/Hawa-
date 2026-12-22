@@ -28,13 +28,14 @@ export class SegmentsController {
 
   /**
    * Dev trigger: collect the weather and start one segment. Returns 202 = accepted, not finished.
-   * ?host=anchor (default) or ?host=nightowl picks who reads it; anything else is a 400.
+   * By default the two hosts talk to each other. ?host=anchor or ?host=nightowl makes a
+   * one-host segment instead; anything else is a 400.
    */
   @Post('dev/segment/weather')
   @HttpCode(202)
   async triggerWeather(
     @Query('host', new ParseEnumPipe(HOSTS, { optional: true }))
-    host: Host = 'anchor',
+    host?: Host,
   ): Promise<{ id: string }> {
     const fact = await this.weather.collect();
     await this.kafka.produce(TOPICS.factsRaw, fact.id, fact);
@@ -42,12 +43,12 @@ export class SegmentsController {
     const req: SegmentRequest = {
       id: randomUUID(),
       kind: 'weather',
-      host,
+      hosts: host ? [host] : [...HOSTS],
       facts: [fact],
       createdAt: new Date().toISOString(),
     };
     await this.kafka.produce(TOPICS.segmentsRequested, req.id, req);
-    this.log.log(`request produced ${req.id} (${host})`);
+    this.log.log(`request produced ${req.id} (${req.hosts.join('+')})`);
     return { id: req.id };
   }
 

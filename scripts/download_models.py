@@ -6,13 +6,19 @@ $HF_HOME/hub/models--<org>--<name>/snapshots/<commit>/ (blobs are content-addres
 so re-runs only fetch what changed). We set HF_HOME inside data/ so the cache is
 gitignored, easy to size, and reusable as a Docker volume.
 
-Usage: python scripts/download_models.py [--skip-optional]
+The Arabic voice is separate: three ONNX files in data/models/tts, checked against the SHA-256 in models.json.
+
+Usage: python scripts/download_models.py [--skip-optional | --tts-only]
 """
 import argparse
+import hashlib
+import io
 import json
 import os
 import sys
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,12 +43,52 @@ def ignore_for(repo_id: str) -> list[str]:
     return patterns
 
 
+TTS_DIR = ROOT / "data" / "models" / "tts"
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def download_tts(sources: list[dict]) -> None:
+    """Fetch the voice files that are missing or damaged. Raises if a download does not match its hash."""
+    TTS_DIR.mkdir(parents=True, exist_ok=True)
+    for source in sources:
+        files = source["files"]
+        if all((TTS_DIR / n).exists() and sha256((TTS_DIR / n).read_bytes()) == h for n, h in files.items()):
+            print(f"OK   {', '.join(files)}  already downloaded")
+            continue
+        t0 = time.time()
+        with urllib.request.urlopen(source["url"], timeout=60) as r:
+            data = r.read()
+        if source["url"].endswith(".zip"):
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                contents = {Path(n).name: z.read(n) for n in z.namelist() if Path(n).name in files}
+        else:
+            contents = {next(iter(files)): data}
+        for name, expected in files.items():
+            if name not in contents or sha256(contents[name]) != expected:
+                raise ValueError(f"{name} from {source['url']} does not match its expected SHA-256")
+            (TTS_DIR / name).write_bytes(contents[name])
+        print(f"OK   {', '.join(files)}  {time.time() - t0:.1f}s  -> {TTS_DIR}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-optional", action="store_true")
+    ap.add_argument("--tts-only", action="store_true", help="only the Arabic voice (~115 MB)")
     args = ap.parse_args()
 
-    models = json.loads((Path(__file__).parent / "models.json").read_text())["models"]
+    config = json.loads((Path(__file__).parent / "models.json").read_text())
+    try:
+        download_tts(config["tts"])
+    except Exception as e:  # network, disk, wrong hash
+        print(f"FAIL Arabic voice: {type(e).__name__}: {e}")
+        return 1
+    if args.tts_only:
+        return 0
+
+    models = config["models"]
     if args.skip_optional:
         models = [m for m in models if not m["optional"]]
 

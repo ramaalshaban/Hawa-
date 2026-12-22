@@ -33,18 +33,15 @@ def step(model_id, fn):
         results.append((model_id, False))
 
 
-def tts(mid):
+def tts():
     import scipy.io.wavfile as wavfile
-    import torch
-    from transformers import AutoTokenizer, VitsModel
 
-    tok = AutoTokenizer.from_pretrained(mid)
-    model = VitsModel.from_pretrained(mid)
-    with torch.no_grad():
-        wav = model(**tok(SENTENCE, return_tensors="pt")).waveform[0].numpy()
-    WAV.parent.mkdir(parents=True, exist_ok=True)
-    wavfile.write(WAV, model.config.sampling_rate, wav)
-    return f"wrote {WAV} ({len(wav) / model.config.sampling_rate:.1f}s audio)"
+    sys.path.insert(0, str(ROOT / "services" / "inference"))
+    from app.voice import SAMPLE_RATE, ArabicTts
+
+    wav = ArabicTts(ROOT / "data" / "models" / "tts").speak(SENTENCE, "anchor")
+    wavfile.write(WAV, SAMPLE_RATE, wav)
+    return f"wrote {WAV} ({len(wav) / SAMPLE_RATE:.1f}s audio)"
 
 
 def asr(mid):
@@ -135,7 +132,7 @@ def main() -> int:
     ids = {m["key"]: m["id"] for m in json.loads((Path(__file__).parent / "models.json").read_text())["models"]}
     print(f"HF_HOME = {os.environ['HF_HOME']}")
 
-    step(ids["tts"], lambda: tts(ids["tts"]))
+    step("tiny-voca-arabic", tts)
     if not WAV.exists():
         print("TTS did not produce data/smoke.wav; cannot continue with ASR/VAD.")
         return 1
