@@ -25,7 +25,7 @@ source services/inference/.venv/bin/activate
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r services/inference/requirements.txt
 set -a; source .env; set +a               # exports HF_TOKEN, HF_HOME
-python scripts/download_models.py         # ~6-10 GB into HF_HOME
+python scripts/download_models.py         # ~6-10 GB into HF_HOME; --tts-only for just the voice (~115 MB)
 python scripts/smoke_test.py              # one inference per model; writes data/smoke.wav
 ```
 
@@ -37,6 +37,7 @@ script-writing LLM is hosted (Claude via the Anthropic API). Compare candidates 
 
 ## Model licenses
 
-Several weights are **non-commercial** (MMS-TTS, MusicGen, mT5-XLSum). This is a portfolio demo and is
+The Arabic voice (tiny-voca-arabic with the CATT diacritizer) is Apache-2.0. Several other weights are
+**non-commercial** (MusicGen, mT5-XLSum). This is a portfolio demo and is
 not for commercial use. Synthetic voices only, never clones of real people. Full license table and data
 terms: [docs/notes.md](docs/notes.md).

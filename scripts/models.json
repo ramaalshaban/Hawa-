@@ -1,6 +1,18 @@
 {
+  "tts": [
+    {
+      "url": "https://huggingface.co/oddadmix/tiny-voca-arabic/resolve/a0123ed20dacf837d3fbfe686523bf563f4c5d84/onnx/model.onnx",
+      "files": {"model.onnx": "1eb04ad05ec96808eac3cb761ddb7fc0e17edb636deb3263ccb13d99f725ab8f"}
+    },
+    {
+      "url": "https://github.com/abjadai/catt/releases/download/v2/ed_model_onnx.zip",
+      "files": {
+        "encoder.onnx": "988a91ec817bc50a7857a9851a5edd80d6a4c2f594b7ba6fea615b4ebe336590",
+        "decoder.onnx": "9ab419f6e48b25f81e08e64479fc1caa6921a88dbba9932a901fc64ce8cf1240"
+      }
+    }
+  ],
   "models": [
-    {"key": "tts",       "id": "facebook/mms-tts-ara",                                             "task": "text-to-speech",          "optional": false},
     {"key": "asr",       "id": "Systran/faster-whisper-small",                                     "task": "asr",                     "optional": false},
     {"key": "embedding", "id": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",      "task": "feature-extraction",      "optional": false},
     {"key": "zeroshot",  "id": "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7",        "task": "zero-shot-classification","optional": false},

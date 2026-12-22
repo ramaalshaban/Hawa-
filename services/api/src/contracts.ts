@@ -21,16 +21,21 @@ export interface FactSnapshot {
 export interface SegmentRequest {
   id: string; // also the idempotency key and the wav file name
   kind: SegmentKind;
-  host: Host;
+  hosts: Host[]; // one = a monologue, two = a conversation
   facts: FactSnapshot[]; // the only facts the LLM may talk about
   createdAt: string; // ISO 8601
+}
+
+/** One turn of speech. A monologue is a script with a single line. */
+export interface ScriptLine {
+  host: Host;
+  text: string; // Arabic, before TTS normalization
 }
 
 /** The written script for a segment. Topic: scripts.ready */
 export interface ScriptReady {
   id: string; // same id as the SegmentRequest it answers
-  host: Host;
-  text: string; // Arabic script, before TTS normalization
+  lines: ScriptLine[]; // in speaking order
   lang: string; // language code, 'ar'
 }
 
@@ -39,5 +44,5 @@ export interface SegmentReady {
   id: string; // same id as the request
   path: string; // wav location, e.g. 'segments/<id>.wav' (served under /media)
   durationS: number; // length in seconds (samples / sampling_rate)
-  host: Host;
+  hosts: Host[]; // who speaks in it
 }

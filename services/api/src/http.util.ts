@@ -6,10 +6,13 @@ import { HTTP_TIMEOUT_MS } from './config';
  */
 export async function fetchJson<T>(
   url: string,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; timeoutMs?: number } = {},
 ): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), HTTP_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => ctrl.abort(),
+    init.timeoutMs ?? HTTP_TIMEOUT_MS,
+  );
   try {
     const res = await fetch(url, {
       method: init.method ?? 'GET',
@@ -18,7 +21,9 @@ export async function fetchJson<T>(
       signal: ctrl.signal,
     });
     if (!res.ok) {
-      throw new Error(`${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      throw new Error(
+        `${url} -> HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`,
+      );
     }
     return (await res.json()) as T;
   } finally {

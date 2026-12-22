@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { INFERENCE_URL, TOPICS } from './config';
-import { ScriptReady, SegmentRequest } from './contracts';
+import { ScriptLine, ScriptReady, SegmentRequest } from './contracts';
 import { fetchJson } from './http.util';
 import { KafkaService } from './kafka.service';
 import { RedisService } from './redis.service';
@@ -30,11 +30,19 @@ export class ScriptWorker implements OnModuleInit {
       return;
     }
     try {
-      const out = await fetchJson<{ text: string; lang: string; source: string }>(
-        `${INFERENCE_URL}/script`,
-        { method: 'POST', body: { kind: req.kind, host: req.host, facts: req.facts } },
-      );
-      const ready: ScriptReady = { id: req.id, host: req.host, text: out.text, lang: out.lang };
+      const out = await fetchJson<{
+        lines: ScriptLine[];
+        lang: string;
+        source: string;
+      }>(`${INFERENCE_URL}/script`, {
+        method: 'POST',
+        body: { kind: req.kind, hosts: req.hosts, facts: req.facts },
+      });
+      const ready: ScriptReady = {
+        id: req.id,
+        lines: out.lines,
+        lang: out.lang,
+      };
       await this.kafka.produce(TOPICS.scriptsReady, req.id, ready);
       this.log.log(`script produced ${req.id} (${out.source})`);
     } catch (err) {
