@@ -6,7 +6,8 @@
 export type SegmentKind = 'weather' | 'news' | 'banter';
 
 /** Which on-air voice reads the segment. Later days only add cases here. */
-export type Host = 'anchor' | 'nightowl';
+export const HOSTS = ['anchor', 'nightowl'] as const;
+export type Host = (typeof HOSTS)[number];
 
 /** A raw reading from an outside source, e.g. Open-Meteo. Topic: facts.raw */
 export interface FactSnapshot {

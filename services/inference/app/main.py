@@ -4,8 +4,10 @@ Run from services/inference with the env loaded:
     set -a; source ../../.env; set +a
     .venv/bin/uvicorn app.main:app --port 8001
 """
+import io
 import logging
 import os
+import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -18,7 +20,7 @@ import anthropic  # noqa: E402
 import numpy as np  # noqa: E402
 import scipy.io.wavfile as wavfile  # noqa: E402
 import torch  # noqa: E402
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, HTTPException  # noqa: E402
 from transformers import AutoTokenizer, VitsModel  # noqa: E402
 
 from .normalize import normalize_ar  # noqa: E402
@@ -36,8 +38,11 @@ HOST_STYLE = {
     "anchor": " مذيع أخبار رسمي وهادئ يتحدث بالعربية العامية المبسطة بدون تشكيل",
     "nightowl": "مذيع ليلي ساخر بجفاف، يتحدث بلهجة خليجية بسيطة",
 }
+# The TTS model has one speaker, so each host is the same voice at a different pitch.
+# 1.0 = unchanged, below = deeper, above = higher. Keep close to 1.0 or it sounds like a cartoon.
+HOST_PITCH = {"anchor": 0.90, "nightowl": 1.12}
 SYSTEM_PROMPT = (
-    "أنت {style} في إذاعة اسمها هواء. اكتب نصا قصيرا للقراءة على الهواء:  ثلاث جمل أو أربع "
+    "أنت {style} في إذاعة اسمها هواء. اكتب نصا قصيرا للقراءة على الهواء باللغة العامية:  ثلاث جمل أو أربع "
     "وبحد أقصى خمسة وأربعين كلمة. "
     "علّق على الحقائق الموجودة في بيانات JSON فقط، ولا تضف أي رقم أو معلومة أو نصيحة غير موجودة فيها. "
     "اذكر كل مدينة في البيانات باسمها مع درجة حرارتها، ولا تترك أي مدينة. "
@@ -80,6 +85,23 @@ def _fallback_text(req: ScriptRequest) -> str:
     return "أهلا بكم في إذاعة هواء."
 
 
+def _write_pitched_wav(pcm: np.ndarray, sr: int, pitch: float, out: Path) -> float:
+    """Save pcm to out with its pitch multiplied by `pitch`, at normal speed. Returns seconds."""
+    raw = io.BytesIO()
+    wavfile.write(raw, sr, pcm)
+    filters = (
+        f"asetrate={round(sr * pitch)},"  # play faster/slower: changes pitch AND speed
+        f"aresample={sr},"  # back to the normal sample rate
+        f"atempo={1 / pitch:.6f}"  # undo the speed change, keep the pitch
+    )
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", "pipe:0", "-af", filters, "-c:a", "pcm_s16le", str(out)]
+    r = subprocess.run(cmd, input=raw.getvalue(), capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg pitch shift failed: {r.stderr.decode(errors='replace')[-500:]}")
+    out_sr, samples = wavfile.read(out)
+    return len(samples) / out_sr
+
+
 @app.get("/health")
 def health():
     return {"ok": "tts" in state, "llm": state.get("llm") is not None}
@@ -110,6 +132,9 @@ def script(req: ScriptRequest) -> ScriptResponse:
 @app.post("/tts", response_model=TtsResponse)
 def tts(req: TtsRequest) -> TtsResponse:
     t0 = time.time()
+    pitch = HOST_PITCH.get(req.voice)
+    if pitch is None:
+        raise HTTPException(422, f"unknown voice '{req.voice}', expected one of {list(HOST_PITCH)}")
     clean = normalize_ar(req.text)
     if not clean:
         raise ValueError("text is empty after normalization")
@@ -119,7 +144,6 @@ def tts(req: TtsRequest) -> TtsResponse:
     pcm = (np.clip(wave, -1.0, 1.0) * 32767).astype(np.int16)  # 16-bit PCM wav
     sr = model.config.sampling_rate
     out = SEGMENTS_DIR / f"{req.id}.wav"
-    wavfile.write(out, sr, pcm)
-    duration = len(pcm) / sr
+    duration = _write_pitched_wav(pcm, sr, pitch, out)
     log.info("tts id=%s voice=%s %.1fs audio in %.1fs | %s", req.id, req.voice, duration, time.time() - t0, clean)
     return TtsResponse(path=f"segments/{req.id}.wav", durationS=duration)

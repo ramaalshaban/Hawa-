@@ -1,7 +1,17 @@
-import { Controller, Get, HttpCode, Logger, NotFoundException, Post } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Logger,
+  NotFoundException,
+  ParseEnumPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { SEGMENT_QUEUE, TOPICS } from './config';
-import { SegmentReady, SegmentRequest } from './contracts';
+import { HOSTS } from './contracts';
+import type { Host, SegmentReady, SegmentRequest } from './contracts';
 import { KafkaService } from './kafka.service';
 import { RedisService } from './redis.service';
 import { WeatherCollector } from './weather.collector';
@@ -16,22 +26,28 @@ export class SegmentsController {
     private readonly redis: RedisService,
   ) {}
 
-  /** Dev trigger: collect the weather and start one segment. Returns 202 = accepted, not finished. */
+  /**
+   * Dev trigger: collect the weather and start one segment. Returns 202 = accepted, not finished.
+   * ?host=anchor (default) or ?host=nightowl picks who reads it; anything else is a 400.
+   */
   @Post('dev/segment/weather')
   @HttpCode(202)
-  async triggerWeather(): Promise<{ id: string }> {
+  async triggerWeather(
+    @Query('host', new ParseEnumPipe(HOSTS, { optional: true }))
+    host: Host = 'anchor',
+  ): Promise<{ id: string }> {
     const fact = await this.weather.collect();
     await this.kafka.produce(TOPICS.factsRaw, fact.id, fact);
 
     const req: SegmentRequest = {
       id: randomUUID(),
       kind: 'weather',
-      host: 'anchor',
+      host,
       facts: [fact],
       createdAt: new Date().toISOString(),
     };
     await this.kafka.produce(TOPICS.segmentsRequested, req.id, req);
-    this.log.log(`request produced ${req.id}`);
+    this.log.log(`request produced ${req.id} (${host})`);
     return { id: req.id };
   }
 
